@@ -920,7 +920,12 @@ func (c *Consumer) Read(timeout time.Duration) (message *Message, err error) {
 // Зафиксировать последнюю прочитанную позицию для топика
 func (c *Consumer) Commit(message *Message) (err error) {
 	if misc.TEST {
-		return nil
+		return
+	}
+
+	if c == nil || c.conn == nil {
+		err = fmt.Errorf("connectin closed")
+		return
 	}
 
 	_, err = c.conn.CommitMessage((*kafka.Message)(message))
