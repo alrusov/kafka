@@ -330,6 +330,18 @@ func (c *Config) makeConfigMap(isConsumer bool, extra misc.InterfaceMap) (config
 	return
 }
 
+// Параметры консьюмера для клиента confluent, создаваемого в обход обертки (например, для транзакций):
+// те же ключи, что у NewConsumerEx; extra дополняет и переопределяет их
+func (c *Config) ConsumerConfigMap(extra misc.InterfaceMap) *kafka.ConfigMap {
+	return c.makeConfigMap(true, extra)
+}
+
+// Параметры продюсера для клиента confluent, создаваемого в обход обертки (например, транзакционного):
+// те же ключи, что у NewProducerEx; extra дополняет и переопределяет их
+func (c *Config) ProducerConfigMap(extra misc.InterfaceMap) *kafka.ConfigMap {
+	return c.makeConfigMap(false, extra)
+}
+
 //----------------------------------------------------------------------------------------------------------------------------//
 
 // Привести таймаут к миллисекунды в конфиге
