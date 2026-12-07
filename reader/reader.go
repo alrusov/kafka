@@ -6,6 +6,7 @@ package reader
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -53,7 +54,18 @@ var (
 
 	lastReaderID = uint64(0)
 	lastProcID   = uint64(0)
+
+	// Credentials of an Authorization header carried inside a message body.
+	// The backslash is here for JSON escapes like +.
+	reCredentials = regexp.MustCompile(`(?i)\b(basic|bearer)([ \t]+)[a-z0-9._~+/=\\-]{8,}`)
 )
+
+//----------------------------------------------------------------------------------------------------------------------------//
+
+// maskCredentials -- hide authorization values before writing a message to the log
+func maskCredentials(data []byte) []byte {
+	return reCredentials.ReplaceAll(data, []byte("${1}${2}***"))
+}
 
 //----------------------------------------------------------------------------------------------------------------------------//
 
@@ -371,7 +383,7 @@ func (rd *Reader) topicHandler(topic string, q chan *kafka.Message) {
 
 		ll := Log.CurrentLogLevel()
 		if ll >= log.TRACE4 {
-			Log.Message(log.TRACE4, "[%s.%d] Received from %d: %s = (%d bytes) %s", topic, id, m.TopicPartition.Partition, m.Key, len(m.Value), m.Value)
+			Log.Message(log.TRACE4, "[%s.%d] Received from %d: %s = (%d bytes) %s", topic, id, m.TopicPartition.Partition, m.Key, len(m.Value), maskCredentials(m.Value))
 		} else if ll >= log.TRACE1 {
 			Log.Message(log.TRACE1, "[%s.%d] Received from %d: %s = (%d bytes)", topic, id, m.TopicPartition.Partition, m.Key, len(m.Value))
 		}
