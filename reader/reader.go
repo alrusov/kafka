@@ -223,7 +223,7 @@ func (rd *Reader) do() {
 	}()
 
 	// Close only after polling ends, before signaling the finalizer.
-	defer rd.Close()
+	defer rd.finishPolling(rd.Close)
 
 	go func() {
 		panicID := panic.ID()
@@ -438,4 +438,13 @@ func pollTimeout(timeout time.Duration) time.Duration {
 		return limit
 	}
 	return timeout
+}
+
+// BeforeConsumerClose lets a handler finish pending commits after polling stops.
+// One handler can be shared by multiple readers, so calls may be concurrent.
+func (rd *Reader) finishPolling(closeConsumer func()) {
+	defer closeConsumer()
+	if h, ok := rd.handler.(interface{ BeforeConsumerClose() }); ok {
+		h.BeforeConsumerClose()
+	}
 }

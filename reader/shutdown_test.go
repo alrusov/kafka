@@ -36,3 +36,20 @@ func TestPollTimeout(t *testing.T) {
 		}
 	}
 }
+
+type drainHandler struct {
+	Handler
+	drained bool
+}
+
+func (h *drainHandler) BeforeConsumerClose() { h.drained = true }
+
+func TestDrainBeforeClose(t *testing.T) {
+	h := new(drainHandler)
+	rd := &Reader{handler: h}
+	rd.finishPolling(func() {
+		if !h.drained {
+			t.Fatal("closed before pending commits")
+		}
+	})
+}
