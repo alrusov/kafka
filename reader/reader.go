@@ -222,18 +222,8 @@ func (rd *Reader) do() {
 		rd.wg.Done()
 	}()
 
-	go func() {
-		panicID := panic.ID()
-		defer panic.SaveStackToLogEx(panicID)
-
-		// Ждем завершение приложения
-		misc.WaitingForStop()
-
-		// if will be enough time
-		rd.Close()
-		Log.MessageWithSource(log.DEBUG, rd.msgSrc, `Connection closed`)
-
-	}()
+	// Close only after polling ends, before signaling the finalizer.
+	defer rd.Close()
 
 	go func() {
 		panicID := panic.ID()
@@ -273,8 +263,8 @@ func (rd *Reader) do() {
 	ec := 0
 
 	for misc.AppStarted() && rd.active.Load() {
-		// reading with standard timeout
-		m, err := rd.conn.Read(0)
+		// Bound idle polling without reducing the timeout for broker operations.
+		m, err := rd.conn.Read(pollTimeout(rd.kafkaCfg.Timeout.D()))
 
 		if !misc.AppStarted() {
 			break
@@ -318,9 +308,7 @@ func (rd *Reader) do() {
 			continue
 		}
 
-		select {
-		case ch <- m:
-		case <-rd.ctx.Done():
+		if !rd.enqueue(ch, m, misc.ApplicationStopped()) {
 			return
 		}
 	}
@@ -339,6 +327,8 @@ func (rd *Reader) subscribe(firstTime bool, reconnect bool) (err error) {
 
 		select {
 		case <-time.After(rd.kafkaCfg.RetryTimeout.D()):
+		case <-misc.ApplicationStopped():
+			return fmt.Errorf("application stopped")
 		case <-rd.ctx.Done():
 			return fmt.Errorf("cancelled")
 		}
@@ -430,3 +420,22 @@ func (rd *Reader) topicHandler(topic string, q chan *kafka.Message) {
 }
 
 //----------------------------------------------------------------------------------------------------------------------------//
+
+func (rd *Reader) enqueue(ch chan<- *kafka.Message, m *kafka.Message, stopped <-chan struct{}) bool {
+	select {
+	case ch <- m:
+		return true
+	case <-stopped:
+		return false
+	case <-rd.ctx.Done():
+		return false
+	}
+}
+
+func pollTimeout(timeout time.Duration) time.Duration {
+	const limit = 250 * time.Millisecond
+	if timeout <= 0 || timeout > limit {
+		return limit
+	}
+	return timeout
+}
